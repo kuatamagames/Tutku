@@ -133,6 +133,15 @@
         .zone-active {
             animation: zonePing 0.7s ease-in-out 2;
         }
+
+        /* Mobil Oyun Tarzı Rehber Vurgusu (Spotlight) */
+        .tour-highlight {
+            position: relative;
+            z-index: 60 !important;
+            box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.9), 0 0 32px rgba(244, 63, 94, 0.85) !important;
+            border-radius: 1rem;
+            transition: all 0.3s ease;
+        }
     </style>
 </head>
 <body class="flex flex-col items-center justify-center p-4">
@@ -218,9 +227,14 @@
         <!-- Üst Başlık ve VIP Butonu -->
         <div class="flex items-center justify-between mb-3">
             <div>
-                <h1 class="text-xl font-extrabold bg-gradient-to-r from-rose-400 to-amber-300 bg-clip-text text-transparent">
-                    Tutku Zarı
-                </h1>
+                <div class="flex items-center gap-2">
+                    <h1 class="text-xl font-extrabold bg-gradient-to-r from-rose-400 to-amber-300 bg-clip-text text-transparent">
+                        Tutku Zarı
+                    </h1>
+                    <button type="button" onclick="startOnboardingTour(true)" title="Nasıl Oynanır?" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-400/50 shadow animate-pulse transition cursor-pointer">
+                        ❓ Nasıl Oynanır
+                    </button>
+                </div>
                 <div class="flex items-center gap-1.5 text-[11px] text-gray-400 mt-0.5">
                     <span id="rollsLeftBadge" class="text-amber-300 font-semibold">Kalan Hak: 3/3</span>
                 </div>
@@ -463,6 +477,51 @@
             <p class="text-[11px] text-gray-400">
                 Tüm hakları saklıdır • <span onclick="handleSecretResetTap()" class="text-rose-300 font-semibold cursor-pointer">Kuatama Games</span>
             </p>
+        </div>
+    </div>
+
+    <!-- MOBİL OYUN TARZI ADIM ADIM TANITIM REHBERİ (ONBOARDING OVERLAY) -->
+    <div id="tourOverlay" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex flex-col justify-end sm:justify-center items-center p-4 transition-opacity duration-300">
+        <div class="w-full max-w-md glass-panel rounded-3xl p-5 border-2 border-amber-400/50 shadow-2xl relative z-60">
+            <div class="flex items-center justify-between mb-2">
+                <span id="tourStepBadge" class="px-3 py-1 rounded-full text-[11px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                    Adım 1 / 3
+                </span>
+                <button type="button" onclick="endOnboardingTour()" class="text-xs text-gray-400 hover:text-white font-semibold px-2 py-1 cursor-pointer">
+                    Atla ✕
+                </button>
+            </div>
+
+            <div class="flex items-start gap-3 my-2">
+                <div id="tourIcon" class="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-500/30 to-amber-500/30 border border-white/15 flex items-center justify-center text-2xl shrink-0">
+                    📲
+                </div>
+                <div>
+                    <h3 id="tourTitle" class="text-base font-extrabold text-white">
+                        1. Partnerini WhatsApp'tan Çağır
+                    </h3>
+                    <p id="tourDesc" class="text-xs text-gray-200 mt-1 leading-relaxed">
+                        Tek cihazda oynayabilir ya da <strong>WhatsApp ile Davet Et</strong> butonuna basıp partnerini aynı odaya bağlayabilirsin. İkiniz de bağlandığında üstteki ışıklar yeşile döner!
+                    </p>
+                </div>
+            </div>
+
+            <!-- Adım Noktaları ve İleri Butonu -->
+            <div class="flex items-center justify-between mt-4 pt-3 border-t border-white/10">
+                <div class="flex gap-1.5">
+                    <span id="tourDot0" class="w-6 h-2 rounded-full bg-amber-400 transition-all"></span>
+                    <span id="tourDot1" class="w-2 h-2 rounded-full bg-white/25 transition-all"></span>
+                    <span id="tourDot2" class="w-2 h-2 rounded-full bg-white/25 transition-all"></span>
+                </div>
+                <div class="flex gap-2">
+                    <button id="tourPrevBtn" type="button" onclick="prevTourStep()" class="hidden px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-gray-200 cursor-pointer">
+                        Geri
+                    </button>
+                    <button id="tourNextBtn" type="button" onclick="nextTourStep()" class="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-xs font-extrabold text-white shadow-lg cursor-pointer">
+                        Sonraki →
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -1080,7 +1139,111 @@
                 updateDailyRollUI();
                 renderBodyMapSvg();
                 initPeer();
+                // Ekran tam yerleştikten hemen sonra tanıtım turunu başlat
+                setTimeout(() => {
+                    startOnboardingTour(false);
+                }, 350);
             }, 250);
+        }
+
+        // --- MOBİL OYUN TARZI TANITIM REHBERİ (3 ADIM) ---
+        const TOUR_STEPS = [
+            {
+                targetId: 'connectionPanel',
+                icon: '📲',
+                title: "1. Partnerini WhatsApp'tan Davet Et",
+                desc: "İster yan yana tek telefondan oynayın, ister 'WhatsApp ile Davet Et' butonuna basıp partnerinizi odaya çağırın. Bağlandığınızda üstteki göstergeler yeşile döner."
+            },
+            {
+                targetId: 'chatContainer',
+                icon: '🔥',
+                title: "2. Canlı Sohbet & Yaramazlık Oyunu",
+                desc: "Bu panelden partnerinle gizlice yazışabilir, '🔥 Yaramazlık' sekmesine geçerek kadın/erkek vücut haritasında sırayla dokunuş görevleri seçebilirsin."
+            },
+            {
+                targetId: 'rollButton',
+                icon: '🎲',
+                title: "3. Zarı At ve Geceyi Başlat!",
+                desc: "Her şey hazır! Şimdi 'ZARI AT' butonuna dokun; şansınıza çıkacak tutkulu pozisyonu ve uygulama ipucunu birlikte keşfedin."
+            }
+        ];
+        let currentTourIndex = 0;
+
+        function startOnboardingTour(force) {
+            if (!force && sessionStorage.getItem('tutku_tour_session_seen') === 'true') {
+                return;
+            }
+            currentTourIndex = 0;
+            const overlay = document.getElementById('tourOverlay');
+            if (overlay) {
+                overlay.classList.remove('hidden');
+                renderTourStep();
+            }
+        }
+
+        function endOnboardingTour() {
+            clearTourHighlights();
+            document.getElementById('tourOverlay').classList.add('hidden');
+            sessionStorage.setItem('tutku_tour_session_seen', 'true');
+        }
+
+        function clearTourHighlights() {
+            TOUR_STEPS.forEach(step => {
+                const el = document.getElementById(step.targetId);
+                if (el) el.classList.remove('tour-highlight');
+            });
+        }
+
+        function renderTourStep() {
+            clearTourHighlights();
+            const step = TOUR_STEPS[currentTourIndex];
+            if (!step) return;
+
+            const targetEl = document.getElementById(step.targetId);
+            if (targetEl) {
+                targetEl.classList.add('tour-highlight');
+                targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+
+            document.getElementById('tourStepBadge').innerText = `Adım ${currentTourIndex + 1} / ${TOUR_STEPS.length}`;
+            document.getElementById('tourIcon').innerText = step.icon;
+            document.getElementById('tourTitle').innerText = step.title;
+            document.getElementById('tourDesc').innerText = step.desc;
+
+            for (let i = 0; i < TOUR_STEPS.length; i++) {
+                const dot = document.getElementById(`tourDot${i}`);
+                if (dot) {
+                    dot.className = i === currentTourIndex
+                        ? "w-6 h-2 rounded-full bg-amber-400 transition-all"
+                        : "w-2 h-2 rounded-full bg-white/25 transition-all";
+                }
+            }
+
+            const prevBtn = document.getElementById('tourPrevBtn');
+            const nextBtn = document.getElementById('tourNextBtn');
+            if (prevBtn) {
+                if (currentTourIndex === 0) prevBtn.classList.add('hidden');
+                else prevBtn.classList.remove('hidden');
+            }
+            if (nextBtn) {
+                nextBtn.innerText = currentTourIndex === TOUR_STEPS.length - 1 ? "Oyuna Başla! 🎲" : "Sonraki →";
+            }
+        }
+
+        function nextTourStep() {
+            if (currentTourIndex < TOUR_STEPS.length - 1) {
+                currentTourIndex++;
+                renderTourStep();
+            } else {
+                endOnboardingTour();
+            }
+        }
+
+        function prevTourStep() {
+            if (currentTourIndex > 0) {
+                currentTourIndex--;
+                renderTourStep();
+            }
         }
 
         // VIP Arayüz Güncelleme
