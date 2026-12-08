@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tutku Zarı - Çiftler İçin Eşleşmeli Zar Oyunu</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         body {
@@ -115,6 +115,24 @@
             background: rgba(244, 63, 94, 0.4);
             border-radius: 9999px;
         }
+
+        /* Vücut Bölgesi Vurgu ve Nabız Animasyonu */
+        .body-zone {
+            cursor: pointer;
+            transition: all 0.25s ease;
+        }
+        .body-zone:hover {
+            filter: brightness(1.35);
+            stroke-width: 2.5;
+        }
+        @keyframes zonePing {
+            0% { transform: scale(1); opacity: 0.9; }
+            50% { transform: scale(1.06); opacity: 1; }
+            100% { transform: scale(1); opacity: 0.9; }
+        }
+        .zone-active {
+            animation: zonePing 0.7s ease-in-out 2;
+        }
     </style>
 </head>
 <body class="flex flex-col items-center justify-center p-4">
@@ -173,14 +191,13 @@
                 <polygon points="129,98 133,98 131,101" fill="#d97706"/>
 
                 <!-- Birbirine Sarılan Patiler -->
-                <ellipse cx="110" cy="132" rx="14" ry="9" fill="#fff1f2" stroke="#fb7185" stroke-width="2.5"/>
-                <ellipse cx="110" cy="142" rx="14" ry="9" fill="#fffbeb" stroke="#fbbf24" stroke-width="2.5"/>
+                <path d="M98 134 Q110 142 122 134" stroke="#fb7185" stroke-width="5" stroke-linecap="round"/>
             </svg>
         </div>
 
-        <!-- Başlat Butonu ve Bilgi -->
-        <div class="w-full space-y-3">
-            <button type="button" onclick="enterGame()" class="w-full py-4 rounded-2xl font-extrabold text-base tracking-wider bg-gradient-to-r from-rose-600 via-pink-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white shadow-lg shadow-rose-600/35 active:scale-[0.98] transition cursor-pointer">
+        <!-- Oyuna Başla Butonu -->
+        <div class="w-full space-y-3 pb-2">
+            <button type="button" onclick="enterGame()" class="w-full py-4 rounded-2xl font-extrabold text-base tracking-wider bg-gradient-to-r from-rose-600 via-pink-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white shadow-xl shadow-rose-600/30 active:scale-[0.98] transition cursor-pointer">
                 OYUNA BAŞLA
             </button>
             <p class="text-[11px] text-gray-400">
@@ -188,64 +205,163 @@
             </p>
         </div>
 
-        <!-- En Alt Telif İbaresi -->
-        <div class="w-full pt-4 border-t border-white/10 mt-4">
-            <p class="text-xs text-gray-400 font-medium">
-                Tüm hakları saklıdır • <span class="text-rose-300 font-bold">Kuatama Games</span>
+        <!-- Alt Telif Bilgisi -->
+        <div class="w-full pt-3 border-t border-white/10">
+            <p class="text-[11px] text-gray-400">
+                Tüm hakları saklıdır • <span onclick="handleSecretResetTap()" class="text-rose-300 font-semibold cursor-pointer">Kuatama Games</span>
             </p>
         </div>
     </div>
 
     <!-- ANA OYUN EKRANI (MAIN APP) -->
     <div id="mainApp" class="hidden w-full max-w-md glass-panel rounded-3xl p-5 shadow-2xl transition-all duration-500">
-        <!-- Üst Başlık & VIP Durumu -->
+        <!-- Üst Başlık ve VIP Butonu -->
         <div class="flex items-center justify-between mb-3">
             <div>
-                <h1 class="text-2xl font-extrabold bg-gradient-to-r from-rose-400 to-amber-300 bg-clip-text text-transparent">
+                <h1 class="text-xl font-extrabold bg-gradient-to-r from-rose-400 to-amber-300 bg-clip-text text-transparent">
                     Tutku Zarı
                 </h1>
-                <div class="flex items-center gap-2 mt-0.5">
-                    <span id="rollsLeftBadge" class="text-[11px] font-bold text-rose-300">Kalan Hak: 3/3</span>
+                <div class="flex items-center gap-1.5 text-[11px] text-gray-400 mt-0.5">
+                    <span id="rollsLeftBadge" class="text-amber-300 font-semibold">Kalan Hak: 3/3</span>
                 </div>
             </div>
-            <button id="vipHeaderBtn" type="button" onclick="openVipModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-rose-500 text-white shadow-md hover:opacity-95 transition cursor-pointer flex items-center gap-1.5">
+
+            <button id="vipHeaderBtn" type="button" onclick="openVipModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-rose-500 text-white shadow-lg hover:opacity-95 transition flex items-center gap-1.5 cursor-pointer">
                 <span>👑</span>
                 <span id="vipBadgeText">VIP Kilidi Aç</span>
             </button>
         </div>
 
-        <!-- CANLI ÇİFT AKTİFLİK BELİRTECİ (İKİ TARAFIN DURUMU) -->
-        <div class="grid grid-cols-2 gap-2 mb-3.5 bg-black/40 p-2.5 rounded-2xl border border-white/10">
-            <!-- Sen (1. Oyuncu) -->
-            <div class="flex items-center gap-2 bg-white/5 px-3 py-2 rounded-xl border border-white/5">
+        <!-- ÇİFT TARAFLI CANLI AKTİFLİK GÖSTERGESİ (SEN & PARTNERİN) -->
+        <div class="grid grid-cols-2 gap-2 mb-3.5">
+            <div class="bg-black/40 border border-white/10 rounded-2xl px-3 py-2 flex items-center gap-2">
                 <span id="myPresenceDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
                 <div class="min-w-0">
-                    <div class="text-[11px] font-bold text-white truncate">Sen</div>
+                    <div class="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Sen</div>
                     <div id="myPresenceText" class="text-[10px] text-amber-300 truncate">Bağlanıyor...</div>
                 </div>
             </div>
-            <!-- Partner (2. Oyuncu) -->
-            <div class="flex items-center gap-2 bg-white/5 px-3 py-2 rounded-xl border border-white/5">
+            <div class="bg-black/40 border border-white/10 rounded-2xl px-3 py-2 flex items-center gap-2">
                 <span id="partnerPresenceDot" class="w-2.5 h-2.5 rounded-full bg-gray-500 shrink-0"></span>
                 <div class="min-w-0">
-                    <div class="text-[11px] font-bold text-white truncate">Partnerin</div>
+                    <div class="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Partnerin</div>
                     <div id="partnerPresenceText" class="text-[10px] text-gray-400 truncate">Bekleniyor...</div>
                 </div>
+            </div>
+        </div>
+
+        <!-- ÖNE ÇIKARILMIŞ ANLIK PARTNER SOHBET & YARAMAZLIK PANELİ -->
+        <div id="chatContainer" class="mb-3.5 bg-gradient-to-b from-rose-950/60 to-black/60 rounded-2xl border-2 border-rose-500/45 shadow-lg shadow-rose-950/40 overflow-hidden">
+            <div class="px-3 py-2 bg-rose-500/15 border-b border-rose-500/25 flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5">
+                    <button type="button" id="tabChatBtn" onclick="switchSocialTab('chat')" class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-rose-600 text-white shadow cursor-pointer transition">
+                        💬 Sohbet
+                    </button>
+                    <button type="button" id="tabNaughtyBtn" onclick="switchSocialTab('naughty')" class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/35 cursor-pointer transition flex items-center gap-1">
+                        <span>🔥 Yaramazlık</span>
+                    </button>
+                    <span id="chatStatusPill" class="hidden sm:inline-block px-2 py-0.5 text-[10px] rounded-full bg-white/10 text-gray-300 font-semibold">Oda Bekleniyor</span>
+                </div>
+                <button type="button" onclick="toggleChatPanel()" id="chatToggleBtn" class="text-[11px] font-bold text-rose-300 hover:text-white px-2 py-0.5 rounded-lg bg-white/5 cursor-pointer shrink-0">
+                    Küçült
+                </button>
+            </div>
+
+            <div id="chatBody" class="p-3">
+                <!-- YARAMAZLIK MİNİ OYUN BÖLÜMÜ (TENSEL TEMAS VÜCUT HARİTASI) -->
+                <div id="naughtyGamePanel" class="hidden mb-3 bg-black/50 rounded-2xl p-3 border border-amber-400/30">
+                    <div class="flex items-center justify-between mb-2">
+                        <div>
+                            <div class="text-xs font-extrabold text-amber-300 flex items-center gap-1">
+                                <span>🔥 Tensel Temas Oyunu</span>
+                            </div>
+                            <div id="touchLimitBadge" class="text-[10px] text-rose-300 font-semibold">Kalan Dokunuş: 3/3</div>
+                        </div>
+                        <!-- Kadın / Erkek Seçimi -->
+                        <div class="flex bg-white/5 p-0.5 rounded-xl border border-white/10">
+                            <button type="button" id="genderFemaleBtn" onclick="selectBodyGender('female')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-600 text-white cursor-pointer transition">
+                                👩 Kadın
+                            </button>
+                            <button type="button" id="genderMaleBtn" onclick="selectBodyGender('male')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-gray-300 hover:text-white cursor-pointer transition">
+                                👨 Erkek
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-12 gap-2.5 items-center">
+                        <!-- Sol: Etkileşimli Vücut Silüeti (SVG) -->
+                        <div class="col-span-5 bg-gradient-to-b from-[#261433] to-[#140a1c] rounded-xl p-1.5 border border-white/10 flex flex-col items-center">
+                            <svg id="bodyMapSvg" class="w-full h-44" viewBox="0 0 120 220" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <!-- Dinamik JS ile çizilecek -->
+                            </svg>
+                            <span class="text-[9px] text-gray-400 mt-0.5">Bölgeye dokun 👆</span>
+                        </div>
+
+                        <!-- Sağ: Dokunuş Görevi & Hızlı Bölge Listesi -->
+                        <div class="col-span-7 flex flex-col justify-between h-full space-y-2">
+                            <div id="touchResultBox" class="bg-white/5 border border-rose-500/25 rounded-xl p-2.5 min-h-[108px] flex flex-col justify-center">
+                                <div id="touchZoneTitle" class="text-xs font-extrabold text-rose-300 mb-1">
+                                    ✨ Bir Bölge Seçin
+                                </div>
+                                <p id="touchZoneDesc" class="text-[11px] text-gray-200 leading-relaxed">
+                                    Partnerinin vücudunda dokunmak istediğin bölgeye tıkla; sırayla hissedin ve tepkinizi aşağıdan yazın!
+                                </p>
+                                <button id="touchVipUnlockBtn" type="button" onclick="openVipModal()" class="hidden mt-2 w-full py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-rose-600 text-[10px] font-extrabold text-white shadow cursor-pointer">
+                                    👑 VIP Özel Bölgeleri Aç
+                                </button>
+                            </div>
+
+                            <!-- Küçük VIP / Ücretsiz Bölge Etiketleri -->
+                            <div class="flex flex-wrap gap-1">
+                                <button type="button" onclick="triggerBodyZone('head')" class="px-2 py-0.5 rounded-md bg-white/10 hover:bg-rose-500/30 text-[10px] text-gray-200 cursor-pointer">Baş</button>
+                                <button type="button" onclick="triggerBodyZone('chest')" class="px-2 py-0.5 rounded-md bg-white/10 hover:bg-rose-500/30 text-[10px] text-gray-200 cursor-pointer">Göğüs</button>
+                                <button type="button" onclick="triggerBodyZone('arms')" class="px-2 py-0.5 rounded-md bg-white/10 hover:bg-rose-500/30 text-[10px] text-gray-200 cursor-pointer">Kollar</button>
+                                <button type="button" onclick="triggerBodyZone('belly')" class="px-2 py-0.5 rounded-md bg-white/10 hover:bg-rose-500/30 text-[10px] text-gray-200 cursor-pointer">Göbek</button>
+                                <button type="button" onclick="triggerBodyZone('thighs')" class="px-2 py-0.5 rounded-md bg-white/10 hover:bg-rose-500/30 text-[10px] text-gray-200 cursor-pointer">Baldır</button>
+                                <button type="button" onclick="triggerBodyZone('feet')" class="px-2 py-0.5 rounded-md bg-white/10 hover:bg-rose-500/30 text-[10px] text-gray-200 cursor-pointer">Ayak</button>
+                                <button type="button" onclick="triggerBodyZone('intimate')" class="px-2 py-0.5 rounded-md bg-amber-500/25 border border-amber-400/40 text-[10px] text-amber-200 font-bold cursor-pointer">🔒 Özel Bölge</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Mesaj Geçmişi (Hem Sohbette Hem Yaramazlık Sekmesinde Aktif Kalır) -->
+                <div id="chatMessages" class="chat-scroll h-24 overflow-y-auto space-y-1.5 mb-2 pr-1 flex flex-col justify-end">
+                    <div class="text-[11px] text-rose-200/75 text-center my-auto bg-white/5 py-2 px-3 rounded-xl border border-white/5">
+                        💌 Partnerin odaya katıldığında buradan anlık yazışabilir ve tepki gönderebilirsiniz!
+                    </div>
+                </div>
+
+                <!-- Tek Tıkla Hızlı Tepkiler -->
+                <div class="flex gap-1.5 overflow-x-auto pb-2 mb-1.5">
+                    <button type="button" onclick="sendQuickChat('🔥 Buna bayıldım!')" class="shrink-0 px-2.5 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-[10px] font-semibold text-rose-200 cursor-pointer">🔥 Buna bayıldım!</button>
+                    <button type="button" onclick="sendQuickChat('😈 Sıra sende, dokun!')" class="shrink-0 px-2.5 py-1 rounded-full bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-[10px] font-semibold text-amber-200 cursor-pointer">😈 Sıra sende!</button>
+                    <button type="button" onclick="sendQuickChat('💋 Çok hassas bir nokta...')" class="shrink-0 px-2.5 py-1 rounded-full bg-pink-500/20 hover:bg-pink-500/35 border border-pink-500/40 text-[10px] font-semibold text-pink-200 cursor-pointer">💋 Çok hassas!</button>
+                    <button type="button" onclick="sendQuickChat('🙈 Pas geçelim mi?')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-[10px] font-semibold text-gray-200 cursor-pointer">🙈 Pas geçelim</button>
+                </div>
+
+                <!-- Mesaj Yazma Kutusu -->
+                <form onsubmit="handleChatSubmit(event)" class="flex gap-1.5">
+                    <input type="text" id="chatInput" maxlength="160" placeholder="Partnerine hissettiklerini yaz..." class="flex-1 bg-black/60 border border-rose-500/30 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-400 focus:outline-none focus:border-rose-400">
+                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-xs font-bold text-white shadow cursor-pointer">
+                        Gönder
+                    </button>
+                </form>
             </div>
         </div>
 
         <!-- Uzaktan Eşleşme Paneli -->
         <div id="connectionPanel" class="bg-black/35 rounded-2xl p-3.5 mb-4 border border-white/10">
             <div class="flex items-center justify-between mb-2">
-                <span class="text-[11px] text-gray-400 font-medium">Senin Oda Kodun:</span>
+                <span class="text-[11px] text-gray-400 font-medium">Aktif Oda Kodu:</span>
                 <button type="button" onclick="copyRoomCode()" id="myPeerId" class="text-xs font-mono font-bold tracking-wider px-2.5 py-1 rounded-lg bg-white/10 text-amber-300 hover:bg-white/20 transition cursor-pointer">
                     Hazırlanıyor...
                 </button>
             </div>
             <div class="flex gap-2 mb-2.5">
-                <input type="text" id="partnerCodeInput" placeholder="Partnerin Kodunu Gir (ZAR-...)" class="flex-1 bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-rose-500 uppercase">
+                <input type="text" id="partnerCodeInput" placeholder="Farklı Oda Kodu Gir (ZAR-...)" class="flex-1 bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-rose-500 uppercase">
                 <button id="connectBtn" type="button" onclick="connectPartner()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white transition cursor-pointer">
-                    Bağlan
+                    Odaya Geç
                 </button>
             </div>
             <div class="flex gap-2">
@@ -341,43 +457,6 @@
         <button id="rollButton" type="button" onclick="rollDice()" class="w-full mt-4 py-4 rounded-2xl font-extrabold text-base tracking-wider bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white shadow-xl shadow-rose-600/30 active:scale-[0.98] transition cursor-pointer">
             🎲 ZARI AT (3 Hak)
         </button>
-
-        <!-- CANLI PARTNER SOHBET PANELİ -->
-        <div class="mt-4 bg-black/40 rounded-2xl border border-white/10 overflow-hidden">
-            <button type="button" onclick="toggleChatPanel()" class="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-gray-200 hover:bg-white/5 transition cursor-pointer">
-                <div class="flex items-center gap-2">
-                    <span>💬</span>
-                    <span>Partnerle Anlık Sohbet</span>
-                    <span id="chatUnreadBadge" class="hidden px-1.5 py-0.5 text-[10px] rounded-full bg-rose-600 text-white font-extrabold animate-bounce">Yeni</span>
-                </div>
-                <span id="chatToggleIcon" class="text-gray-400 text-xs">▼</span>
-            </button>
-
-            <div id="chatBody" class="px-3 pb-3 pt-1 border-t border-white/5">
-                <!-- Mesaj Geçmişi -->
-                <div id="chatMessages" class="chat-scroll h-28 overflow-y-auto space-y-1.5 mb-2 pr-1 flex flex-col justify-end">
-                    <div class="text-[11px] text-gray-500 text-center my-auto">
-                        Eşleştiğinizde mesajlarınız anlık ve gizli olarak burada görünür.
-                    </div>
-                </div>
-
-                <!-- Tek Tıkla Hızlı Tepkiler -->
-                <div class="flex gap-1.5 overflow-x-auto pb-2 mb-1.5 no-scrollbar">
-                    <button type="button" onclick="sendQuickChat('🔥 Buna bayıldım!')" class="shrink-0 px-2.5 py-1 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-[10px] text-rose-200 cursor-pointer">🔥 Buna bayıldım!</button>
-                    <button type="button" onclick="sendQuickChat('😈 Sıra sende, at zarı!')" class="shrink-0 px-2.5 py-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-[10px] text-amber-200 cursor-pointer">😈 Sıra sende!</button>
-                    <button type="button" onclick="sendQuickChat('🙈 Bunu pas geçelim mi?')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-[10px] text-gray-200 cursor-pointer">🙈 Pas geçelim</button>
-                    <button type="button" onclick="sendQuickChat('❤️ Hazırım!')" class="shrink-0 px-2.5 py-1 rounded-full bg-pink-500/15 hover:bg-pink-500/25 border border-pink-500/30 text-[10px] text-pink-200 cursor-pointer">❤️ Hazırım!</button>
-                </div>
-
-                <!-- Mesaj Yazma Kutusu -->
-                <form onsubmit="handleChatSubmit(event)" class="flex gap-1.5">
-                    <input type="text" id="chatInput" maxlength="160" placeholder="Partnerine fısılda..." class="flex-1 bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-rose-500">
-                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white transition cursor-pointer">
-                        Gönder
-                    </button>
-                </form>
-            </div>
-        </div>
 
         <!-- Alt Telif Bilgisi -->
         <div class="mt-4 pt-3 border-t border-white/10 text-center">
@@ -732,15 +811,78 @@
 
         let isVipUnlocked = localStorage.getItem('tutku_vip_unlocked') === 'true';
         let isRolling = false;
-        let peer = null;
-        let conn = null;
+        let mqttClient = null;
+        let clientSenderId = "USR-" + Math.random().toString(36).substring(2, 9);
+        let currentRoomCode = "";
+        let isPartnerConnected = false;
         let recentHistory = [];
         let particleInterval = null;
         let heartbeatTimer = null;
         let lastPartnerPong = 0;
         let isChatOpen = true;
+        let activeSocialTab = 'chat';
+        let selectedBodyGender = 'female';
+        const MAX_DAILY_FREE_TOUCHES = 3;
         let secretTapCount = 0;
         let secretTapTimer = null;
+
+        // Tensel Temas Mini Oyunu Bölgeleri (Ücretsiz + VIP Kilitli Hassas Bölgeler)
+        const BODY_ZONES = {
+            head: {
+                name: "Baş, Saçlar & Boyun",
+                vip: false,
+                femaleTask: "Parmak uçlarınla saç diplerine masaj yaparken boynunun yanına yavaş ve sıcak öpücükler kondur (20 sn).",
+                maleTask: "Ensesinden başlayıp kulak arkasına doğru parmak uçlarınla hafifçe okşa ve nefesini hissettir (20 sn)."
+            },
+            arms: {
+                name: "Omuzlar & Kol İçleri",
+                vip: false,
+                femaleTask: "Omuz başlarından bilek içlerine kadar parmak uçlarınla tüy gibi hafif çizgiler çizerek ürpert (20 sn).",
+                maleTask: "Omuz kaslarını avuçlarınla kavrayıp yavaşça ovarken kol içlerine yumuşak dokunuşlar yap (20 sn)."
+            },
+            chest: {
+                name: "Göğüs & Kalp Bölgesi",
+                vip: false,
+                femaleTask: "Köprücük kemiğinden göğüs dekoltesine doğru avuç içinle dairesel ve sıcak dokunuşlarla kalp atışını hisset (25 sn).",
+                maleTask: "Avuç içlerini göğsüne yaslayıp kalp atışını dinle; parmak uçlarınla göğüs çizgisinde yavaşça gezin (25 sn)."
+            },
+            belly: {
+                name: "Karın & Göbek Çevresi",
+                vip: false,
+                femaleTask: "Göbek deliğinin çevresinde saat yönünde ılık ve yumuşak daireler çizerek nefesini hızlandır (20 sn).",
+                maleTask: "Alt karın çizgisinden yukarı doğru parmak uçlarınla yavaşça dokunarak kaslarının gerilmesini hisset (20 sn)."
+            },
+            thighs: {
+                name: "Baldır & Bacaklar",
+                vip: false,
+                femaleTask: "Diz kapağından yukarı baldır boyunca iki elinle yavaşça kavrayarak sıcak bir masaj uygula (25 sn).",
+                maleTask: "Bacak kaslarını avuç içlerinle sıkıca kavrayıp yukarı doğru ritmik dokunuşlarla ilerle (25 sn)."
+            },
+            feet: {
+                name: "Ayak Tabanı & Bilekler",
+                vip: false,
+                femaleTask: "Ayak bileğinden başlayıp ayak tabanına başparmağınla rahatlatıcı ve uyarıcı baskılar uygula (25 sn).",
+                maleTask: "Ayak tabanına ve parmak uçlarına yavaş dokunuşlarla tüm günün stresini al (25 sn)."
+            },
+            nipples: {
+                name: "Göğüs Ucu (Hassas Nokta)",
+                vip: true,
+                femaleTask: "👑 VIP Görev: İki parmağının ucuyla ve sıcak nefesinle göğüs uçlarını nazikçe uyararak tepkisini izle (30 sn).",
+                maleTask: "👑 VIP Görev: Göğüs uçlarına önce tüy gibi hafif dokunuşlar, ardından dudaklarınla kısa temaslar uygula (30 sn)."
+            },
+            innerThigh: {
+                name: "İç Bacak & Kalça Kıvrımı",
+                vip: true,
+                femaleTask: "👑 VIP Görev: İç bacak çizgisinden yukarı doğru çok yavaş, sabırlı ve yakıcı dokunuşlarla ilerle (30 sn).",
+                maleTask: "👑 VIP Görev: Kalça yanlarından iç bacaklara doğru avuç içinle sıcak ve derin temas kur (30 sn)."
+            },
+            intimate: {
+                name: "Özel Bölge (Tutku Merkezi)",
+                vip: true,
+                femaleTask: "👑 VIP Görev: En hassas noktaya ritmik, yavaş ve tamamen partnerinin nefesine odaklanan özel temas (40 sn).",
+                maleTask: "👑 VIP Görev: En hassas noktada tempo ve baskıyı partnerinin gözlerinin içine bakarak yönet (40 sn)."
+            }
+        };
 
         // Günlük Tarih Anahtarı (YYYY-MM-DD)
         function getTodayKey() {
@@ -797,11 +939,44 @@
             updateDailyRollUI();
         }
 
+        // Tensel Temas Mini Oyunu Günlük 3 Dokunuş Hakkı Yönetimi
+        function getDailyTouchCount() {
+            const today = getTodayKey();
+            try {
+                const raw = localStorage.getItem('tutku_daily_touches');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed.date === today) return Number(parsed.count) || 0;
+                }
+            } catch (e) {}
+            return 0;
+        }
+
+        function saveDailyTouchCount(count) {
+            const payload = JSON.stringify({ date: getTodayKey(), count: count });
+            try { localStorage.setItem('tutku_daily_touches', payload); } catch (e) {}
+        }
+
+        function updateTouchLimitUI() {
+            const badge = document.getElementById('touchLimitBadge');
+            if (!badge) return;
+            if (isVipUnlocked) {
+                badge.innerText = "👑 VIP Sınırsız Dokunuş";
+                badge.className = "text-[10px] text-amber-300 font-bold";
+            } else {
+                const used = getDailyTouchCount();
+                const rem = Math.max(0, MAX_DAILY_FREE_TOUCHES - used);
+                badge.innerText = `Kalan Dokunuş: ${rem}/${MAX_DAILY_FREE_TOUCHES}`;
+                badge.className = rem > 0 ? "text-[10px] text-rose-300 font-semibold" : "text-[10px] text-amber-300 font-bold";
+            }
+        }
+
         // Günlük Hak Arayüzünü Güncelle
         function updateDailyRollUI() {
             const badge = document.getElementById('rollsLeftBadge');
             const rollBtn = document.getElementById('rollButton');
             const retryBtn = document.getElementById('freeRetryBtn');
+            updateTouchLimitUI();
 
             if (isVipUnlocked) {
                 if (badge) badge.innerText = "👑 VIP Sınırsız Hak";
@@ -829,8 +1004,9 @@
             if (secretTapCount >= 5) {
                 secretTapCount = 0;
                 saveDailyRollCount(0);
+                saveDailyTouchCount(0);
                 updateDailyRollUI();
-                showToast("🔄 Test Modu: Günlük 3 zar hakkınız sıfırlandı!");
+                showToast("🔄 Test Modu: Günlük zar ve dokunuş haklarınız sıfırlandı!");
             }
         }
 
@@ -902,6 +1078,7 @@
                 mainApp.classList.remove('hidden');
                 updateVipUI();
                 updateDailyRollUI();
+                renderBodyMapSvg();
                 initPeer();
             }, 250);
         }
@@ -914,8 +1091,11 @@
                 badgeText.innerText = "VIP Aktif";
                 headerBtn.classList.remove('from-amber-500', 'to-rose-500');
                 headerBtn.classList.add('bg-emerald-600');
+                const touchUnlockBtn = document.getElementById('touchVipUnlockBtn');
+                if (touchUnlockBtn) touchUnlockBtn.classList.add('hidden');
             }
             updateDailyRollUI();
+            renderBodyMapSvg();
         }
 
         function openVipModal() {
@@ -944,9 +1124,7 @@
                 document.getElementById('lockedActionsBox').classList.add('hidden');
                 showToast("👑 Tebrikler! Tüm 25 VIP Pozisyon ve Sınırsız Atış açıldı!");
 
-                if (conn && conn.open) {
-                    conn.send({ type: 'VIP_SYNC' });
-                }
+                publishRoomEvent({ type: 'VIP_SYNC' });
             } else {
                 showToast("❌ Geçersiz aktivasyon kodu. Lütfen kodu kontrol edin.");
             }
@@ -963,228 +1141,326 @@
             }
             return "ZAR-" + code;
         }
-        // PeerJS Başlatma (Çoklu STUN + Otomatik Sunucu Fallback ile Kesintisiz Bağlantı)
-        let peerRetryCount = 0;
 
-        function initPeer(presetId) {
-            if (peer && !peer.destroyed) {
-                try { peer.destroy(); } catch (e) {}
-            }
+        // Merkezi WebSocket (MQTT) Bağlantı Motoru - CGNAT / Mobil Veri / WhatsApp Tarayıcı Dostu
+        const MQTT_BROKERS = [
+            "wss://broker.emqx.io:8084/mqtt",
+            "wss://broker.hivemq.com:8884/mqtt"
+        ];
+        let brokerIndex = 0;
 
-            const myId = presetId || generateUniqueRoomId();
-            // Oda kodunu sunucuyu beklemeden anında ekrana yaz
-            document.getElementById('myPeerId').innerText = myId;
-            updateWhatsAppHref(myId);
-            updatePresenceIndicators(false, false, "Bekleniyor...");
-
-            const iceConfig = {
-                iceServers: [
-                    { urls: 'stun:stun.l.google.com:19302' },
-                    { urls: 'stun:stun1.l.google.com:19302' },
-                    { urls: 'stun:stun2.l.google.com:19302' },
-                    { urls: 'stun:stun.cloudflare.com:3478' }
-                ]
-            };
-
-            // İlk denemede varsayılan PeerJS Cloud, zaman aşımında alternatif port/sunucu ayarı
-            const peerOptions = peerRetryCount % 2 === 0
-                ? { debug: 0, config: iceConfig }
-                : { host: '0.peerjs.com', port: 443, path: '/', secure: true, debug: 0, config: iceConfig };
-
-            let opened = false;
-            peer = new Peer(myId, peerOptions);
-
-            // 5 saniye içinde sunucu açılmazsa otomatik yeniden dene
-            const openWatchdog = setTimeout(() => {
-                if (!opened && peerRetryCount < 3) {
-                    peerRetryCount++;
-                    updatePresenceIndicators(false, false, "Sunucu yenileniyor...");
-                    initPeer(myId);
-                } else if (!opened) {
-                    updatePresenceIndicators(true, false, "Çevrimdışı / Tek Cihaz");
-                    document.getElementById('myPresenceText').innerText = "Hazır (Yerel Mod)";
-                }
-            }, 5000);
-
-            peer.on('open', (id) => {
-                opened = true;
-                clearTimeout(openWatchdog);
-                peerRetryCount = 0;
-                document.getElementById('myPeerId').innerText = id;
-                updateWhatsAppHref(id);
-                updatePresenceIndicators(true, false, "Davet bekleniyor...");
-
-                const urlParams = new URLSearchParams(window.location.search);
-                const inviteRoom = urlParams.get('oda');
-                if (inviteRoom && inviteRoom.trim().toUpperCase() !== id) {
-                    const cleanInvite = inviteRoom.trim().toUpperCase();
-                    document.getElementById('partnerCodeInput').value = cleanInvite;
-                    updatePresenceIndicators(true, false, "Odaya bağlanılıyor...");
-                    setTimeout(() => connectPartner(true), 400);
-                }
-            });
-
-            peer.on('connection', (connection) => {
-                if (conn && conn.open) {
-                    conn.close();
-                }
-                conn = connection;
-                setupConnectionListeners();
-            });
-
-            peer.on('disconnected', () => {
-                updatePresenceIndicators(false, false, "Yeniden bağlanılıyor...");
-                try { peer.reconnect(); } catch (e) {}
-            });
-
-            peer.on('error', (err) => {
-                clearTimeout(openWatchdog);
-                if (err.type === 'peer-unavailable') {
-                    updatePresenceIndicators(true, false, "Oda aktif değil / kapalı");
-                    showToast("Partnerin odası şu an açık değil. Partnerin oyunu açıp oda kodunu paylaşmasını bekleyin.");
-                } else if (err.type === 'unavailable-id') {
-                    // Çakışma olursa yeni ID üret
-                    initPeer(generateUniqueRoomId());
-                } else if (peerRetryCount < 3) {
-                    peerRetryCount++;
-                    setTimeout(() => initPeer(myId), 1200);
-                } else {
-                    updatePresenceIndicators(true, false, "Bağlantı beklemede");
-                    showToast("Sunucu yoğun, ancak tek cihazda oynamaya devam edebilirsiniz.");
-                }
-            });
+        function getRoomTopic(roomCode) {
+            return `kuatamagames/tutkuzari/v1/room/${roomCode}`;
         }
 
-        function connectPartner(isAuto = false) {
-            const targetId = document.getElementById('partnerCodeInput').value.trim().toUpperCase();
-            if (!targetId) {
-                if (!isAuto) showToast("Lütfen partnerinizin oda kodunu girin.");
-                return;
-            }
-            if (!peer || peer.disconnected) {
-                showToast("Sunucu bağlantısı hazırlanıyor, lütfen 2 saniye bekleyin.");
-                return;
-            }
-            if (targetId === peer.id) {
-                showToast("Kendi oda kodunuza bağlanamazsınız; kodu partnerinize gönderin.");
-                return;
-            }
-
-            updatePresenceIndicators(true, false, "Bağlanıyor...");
-            const connectBtn = document.getElementById('connectBtn');
-            if (connectBtn) connectBtn.innerText = "...";
-
-            if (conn) {
-                try { conn.close(); } catch (e) {}
-            }
-
-            conn = peer.connect(targetId, { reliable: true });
-            setupConnectionListeners();
-
-            // 8 saniye içinde kanal açılmazsa kullanıcıyı bilgilendir
-            setTimeout(() => {
-                if (connectBtn) connectBtn.innerText = "Bağlan";
-                if (!conn || !conn.open) {
-                    updatePresenceIndicators(true, false, "Bağlantı zaman aşımı");
-                }
-            }, 8000);
+        function publishRoomEvent(payloadObj) {
+            if (!mqttClient || !mqttClient.connected || !currentRoomCode) return;
+            const packet = JSON.stringify({
+                ...payloadObj,
+                sender: clientSenderId,
+                ts: Date.now()
+            });
+            mqttClient.publish(getRoomTopic(currentRoomCode), packet, { qos: 0 });
         }
 
-        function startHeartbeat() {
-            stopHeartbeat();
-            lastPartnerPong = Date.now();
-            heartbeatTimer = setInterval(() => {
-                if (conn && conn.open) {
-                    conn.send({ type: 'PING', ts: Date.now() });
-                    if (Date.now() - lastPartnerPong > 12000) {
-                        updatePresenceIndicators(true, false, "Bağlantı zayıf / koptu");
+        function updateChatHeaderPill(connected) {
+            const pill = document.getElementById('chatStatusPill');
+            if (!pill) return;
+            if (connected) {
+                pill.innerText = "● Partner Bağlı";
+                pill.className = "px-2 py-0.5 text-[10px] rounded-full bg-emerald-500/25 text-emerald-300 border border-emerald-400/30 font-bold";
+            } else {
+                pill.innerText = "Oda Hazır • Bekleniyor";
+                pill.className = "px-2 py-0.5 text-[10px] rounded-full bg-amber-500/20 text-amber-200 font-semibold";
+            }
+        }
+
+        function initPeer() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const inviteRoom = urlParams.get('oda');
+            const initialRoom = (inviteRoom && inviteRoom.trim().length >= 4)
+                ? inviteRoom.trim().toUpperCase()
+                : generateUniqueRoomId();
+
+            joinRoomChannel(initialRoom, Boolean(inviteRoom));
+        }
+
+        function joinRoomChannel(roomCode, isJoiningInvite = false) {
+            currentRoomCode = roomCode.trim().toUpperCase();
+            isPartnerConnected = false;
+            document.getElementById('myPeerId').innerText = currentRoomCode;
+            updateWhatsAppHref(currentRoomCode);
+            updatePresenceIndicators(false, false, "Sunucuya bağlanılıyor...");
+            updateChatHeaderPill(false);
+
+            if (mqttClient) {
+                try { mqttClient.end(true); } catch (e) {}
+            }
+
+            const brokerUrl = MQTT_BROKERS[brokerIndex % MQTT_BROKERS.length];
+            mqttClient = mqtt.connect(brokerUrl, {
+                clientId: "tz_" + clientSenderId + "_" + Math.floor(Math.random() * 1000),
+                clean: true,
+                connectTimeout: 5000,
+                reconnectPeriod: 2000
+            });
+
+            mqttClient.on('connect', () => {
+                mqttClient.subscribe(getRoomTopic(currentRoomCode), { qos: 0 }, (err) => {
+                    if (!err) {
+                        updatePresenceIndicators(true, false, isJoiningInvite ? "Partnere sinyal gönderildi..." : "Davet bekleniyor...");
+                        startHeartbeat();
+                        publishRoomEvent({ type: 'HELLO' });
+                        if (isVipUnlocked) publishRoomEvent({ type: 'VIP_SYNC' });
                     }
-                }
-            }, 4000);
-        }
-
-        function stopHeartbeat() {
-            if (heartbeatTimer) {
-                clearInterval(heartbeatTimer);
-                heartbeatTimer = null;
-            }
-        }
-
-        function setupConnectionListeners() {
-            if (!conn) return;
-
-            conn.on('open', () => {
-                const connectBtn = document.getElementById('connectBtn');
-                if (connectBtn) connectBtn.innerText = "Bağlan";
-
-                updatePresenceIndicators(true, true, "Çevrimiçi (Aktif)");
-                document.getElementById('connectionPanel').classList.add('hidden');
-                showToast("💞 Partnerinizle eşleştiniz! İkiniz de çevrimiçisiniz.");
-                appendChatSystemMessage("💞 Partner odaya katıldı! Artık zarlar ortak atılır ve sohbet edebilirsiniz.");
-
-                startHeartbeat();
-                conn.send({ type: 'HELLO' });
-                if (isVipUnlocked) {
-                    conn.send({ type: 'VIP_SYNC' });
-                }
+                });
             });
 
-            conn.on('data', (data) => {
-                if (!data || !data.type) return;
+            mqttClient.on('message', (topic, messageBuffer) => {
+                let data = null;
+                try {
+                    data = JSON.parse(messageBuffer.toString());
+                } catch (e) {
+                    return;
+                }
+                if (!data || data.sender === clientSenderId) return;
 
-                if (data.type === 'PING') {
-                    lastPartnerPong = Date.now();
+                // Partnerden herhangi bir sinyal geldiğinde çevrimiçi kabul et
+                lastPartnerPong = Date.now();
+                if (!isPartnerConnected) {
+                    isPartnerConnected = true;
                     updatePresenceIndicators(true, true, "Çevrimiçi (Aktif)");
-                    if (conn && conn.open) conn.send({ type: 'PONG' });
-                } else if (data.type === 'PONG' || data.type === 'HELLO') {
-                    lastPartnerPong = Date.now();
-                    updatePresenceIndicators(true, true, "Çevrimiçi (Aktif)");
+                    updateChatHeaderPill(true);
+                    showToast("💞 Partneriniz odaya katıldı! İkiniz de çevrimiçisiniz.");
+                    appendChatSystemMessage("💞 Partner odaya bağlandı! Artık sohbet edebilir ve ortak zar atabilirsiniz.");
+                }
+
+                if (data.type === 'HELLO') {
+                    publishRoomEvent({ type: 'WELCOME' });
+                    if (isVipUnlocked) publishRoomEvent({ type: 'VIP_SYNC' });
+                } else if (data.type === 'PING') {
+                    publishRoomEvent({ type: 'PONG' });
                 } else if (data.type === 'ROLL') {
                     animateDiceResult(data.index);
                 } else if (data.type === 'CHAT') {
                     appendChatMessage(data.text, false);
+                } else if (data.type === 'BODY_TOUCH') {
+                    applyRemoteBodyTouch(data.gender, data.zoneKey);
                 } else if (data.type === 'VIP_SYNC') {
-                    isVipUnlocked = true;
-                    localStorage.setItem('tutku_vip_unlocked', 'true');
-                    updateVipUI();
-                    showToast("👑 Partneriniz VIP kilidini açtı! Tüm pozisyonlar aktif.");
+                    if (!isVipUnlocked) {
+                        isVipUnlocked = true;
+                        localStorage.setItem('tutku_vip_unlocked', 'true');
+                        updateVipUI();
+                        document.getElementById('lockedActionsBox').classList.add('hidden');
+                        showToast("👑 Partnerinizin VIP üyeliği sizin için de aktif edildi!");
+                    }
                 }
             });
 
-            conn.on('close', () => {
-                stopHeartbeat();
-                updatePresenceIndicators(true, false, "Ayrıldı / Çevrimdışı");
-                document.getElementById('connectionPanel').classList.remove('hidden');
-                appendChatSystemMessage("⚠️ Partnerin bağlantısı kesildi.");
-                conn = null;
-            });
-
-            conn.on('error', () => {
-                stopHeartbeat();
-                updatePresenceIndicators(true, false, "Bağlantı hatası");
+            mqttClient.on('error', () => {
+                brokerIndex++;
             });
         }
 
-        // --- ANLIK SOHBET (CHAT) FONKSİYONLARI ---
+        function startHeartbeat() {
+            clearInterval(heartbeatTimer);
+            heartbeatTimer = setInterval(() => {
+                publishRoomEvent({ type: 'PING' });
+                if (isPartnerConnected && Date.now() - lastPartnerPong > 12000) {
+                    isPartnerConnected = false;
+                    updatePresenceIndicators(true, false, "Bağlantı koptu / Bekleniyor...");
+                    updateChatHeaderPill(false);
+                }
+            }, 4000);
+        }
+
+        function connectPartner() {
+            const rawInput = document.getElementById('partnerCodeInput').value.trim().toUpperCase();
+            if (!rawInput || rawInput.length < 4) {
+                showToast("Lütfen geçerli bir oda kodu girin (Örn: ZAR-XXXXXX).");
+                return;
+            }
+            document.getElementById('partnerCodeInput').value = '';
+            joinRoomChannel(rawInput, true);
+            showToast("🔄 " + rawInput + " odasına bağlanılıyor...");
+        }
+
+        // --- ANLIK SOHBET & YARAMAZLIK MİNİ OYUNU FONKSİYONLARI ---
+        function switchSocialTab(tab) {
+            activeSocialTab = tab;
+            const chatBtn = document.getElementById('tabChatBtn');
+            const naughtyBtn = document.getElementById('tabNaughtyBtn');
+            const naughtyPanel = document.getElementById('naughtyGamePanel');
+
+            if (!isChatOpen) {
+                toggleChatPanel();
+            }
+
+            if (tab === 'naughty') {
+                naughtyPanel.classList.remove('hidden');
+                naughtyBtn.className = "px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-gradient-to-r from-amber-500 to-rose-600 text-white shadow cursor-pointer transition flex items-center gap-1";
+                chatBtn.className = "px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-white/10 hover:bg-white/20 text-gray-200 cursor-pointer transition";
+                renderBodyMapSvg();
+                updateTouchLimitUI();
+            } else {
+                naughtyPanel.classList.add('hidden');
+                chatBtn.className = "px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-rose-600 text-white shadow cursor-pointer transition";
+                naughtyBtn.className = "px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/35 cursor-pointer transition flex items-center gap-1";
+            }
+        }
+
+        function selectBodyGender(gender) {
+            selectedBodyGender = gender;
+            const fBtn = document.getElementById('genderFemaleBtn');
+            const mBtn = document.getElementById('genderMaleBtn');
+            if (gender === 'female') {
+                fBtn.className = "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-600 text-white cursor-pointer transition";
+                mBtn.className = "px-2.5 py-1 rounded-lg text-[11px] font-bold text-gray-300 hover:text-white cursor-pointer transition";
+            } else {
+                mBtn.className = "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-600 text-white cursor-pointer transition";
+                fBtn.className = "px-2.5 py-1 rounded-lg text-[11px] font-bold text-gray-300 hover:text-white cursor-pointer transition";
+            }
+            renderBodyMapSvg();
+        }
+
+        function renderBodyMapSvg() {
+            const svg = document.getElementById('bodyMapSvg');
+            if (!svg) return;
+            const isFemale = selectedBodyGender === 'female';
+            const mainColor = isFemale ? "#fb7185" : "#fbbf24";
+            const vipFill = isVipUnlocked ? "rgba(244, 63, 94, 0.35)" : "rgba(251, 191, 36, 0.25)";
+            const vipStroke = isVipUnlocked ? "#fb7185" : "#fbbf24";
+
+            svg.innerHTML = `
+                <!-- Baş & Boyun -->
+                <g class="body-zone" onclick="triggerBodyZone('head')">
+                    <circle cx="60" cy="24" r="14" fill="${mainColor}" fill-opacity="0.22" stroke="${mainColor}" stroke-width="1.8"/>
+                    <rect x="53" y="38" width="14" height="10" rx="4" fill="${mainColor}" fill-opacity="0.25" stroke="${mainColor}" stroke-width="1.5"/>
+                </g>
+                <!-- Kollar & Omuzlar -->
+                <g class="body-zone" onclick="triggerBodyZone('arms')">
+                    <path d="M38 50 L20 105 L28 108 L42 62 Z" fill="${mainColor}" fill-opacity="0.2" stroke="${mainColor}" stroke-width="1.6"/>
+                    <path d="M82 50 L100 105 L92 108 L78 62 Z" fill="${mainColor}" fill-opacity="0.2" stroke="${mainColor}" stroke-width="1.6"/>
+                </g>
+                <!-- Göğüs Bölgesi -->
+                <g class="body-zone" onclick="triggerBodyZone('chest')">
+                    <path d="M40 48 Q60 44 80 48 L77 78 L43 78 Z" fill="${mainColor}" fill-opacity="0.24" stroke="${mainColor}" stroke-width="1.8"/>
+                </g>
+                <!-- VIP: Göğüs Uçları (Hassas Nokta) -->
+                <g class="body-zone" onclick="triggerBodyZone('nipples')">
+                    <circle cx="51" cy="64" r="5" fill="${vipFill}" stroke="${vipStroke}" stroke-width="1.6"/>
+                    <circle cx="69" cy="64" r="5" fill="${vipFill}" stroke="${vipStroke}" stroke-width="1.6"/>
+                </g>
+                <!-- Göbek & Karın -->
+                <g class="body-zone" onclick="triggerBodyZone('belly')">
+                    <path d="${isFemale ? 'M44 79 L76 79 L80 106 L40 106 Z' : 'M43 79 L77 79 L76 106 L44 106 Z'}" fill="${mainColor}" fill-opacity="0.2" stroke="${mainColor}" stroke-width="1.7"/>
+                    <circle cx="60" cy="94" r="2" fill="${mainColor}"/>
+                </g>
+                <!-- VIP: Özel Bölge -->
+                <g class="body-zone" onclick="triggerBodyZone('intimate')">
+                    <polygon points="43,107 77,107 60,127" fill="${vipFill}" stroke="${vipStroke}" stroke-width="1.8"/>
+                    <text x="60" y="118" font-size="8" text-anchor="middle" fill="#fff">${isVipUnlocked ? '🔥' : '🔒'}</text>
+                </g>
+                <!-- VIP: İç Bacak & Kalça -->
+                <g class="body-zone" onclick="triggerBodyZone('innerThigh')">
+                    <path d="M41 112 L56 128 L53 150 L42 148 Z" fill="${vipFill}" stroke="${vipStroke}" stroke-width="1.5"/>
+                    <path d="M79 112 L64 128 L67 150 L78 148 Z" fill="${vipFill}" stroke="${vipStroke}" stroke-width="1.5"/>
+                </g>
+                <!-- Baldır & Bacaklar -->
+                <g class="body-zone" onclick="triggerBodyZone('thighs')">
+                    <path d="M42 150 L54 150 L52 194 L43 194 Z" fill="${mainColor}" fill-opacity="0.2" stroke="${mainColor}" stroke-width="1.7"/>
+                    <path d="M66 150 L78 150 L77 194 L68 194 Z" fill="${mainColor}" fill-opacity="0.2" stroke="${mainColor}" stroke-width="1.7"/>
+                </g>
+                <!-- Ayaklar -->
+                <g class="body-zone" onclick="triggerBodyZone('feet')">
+                    <ellipse cx="46" cy="204" rx="8" ry="5" fill="${mainColor}" fill-opacity="0.28" stroke="${mainColor}" stroke-width="1.6"/>
+                    <ellipse cx="74" cy="204" rx="8" ry="5" fill="${mainColor}" fill-opacity="0.28" stroke="${mainColor}" stroke-width="1.6"/>
+                </g>
+            `;
+        }
+
+        function triggerBodyZone(zoneKey) {
+            const zone = BODY_ZONES[zoneKey];
+            if (!zone) return;
+
+            const titleEl = document.getElementById('touchZoneTitle');
+            const descEl = document.getElementById('touchZoneDesc');
+            const unlockBtn = document.getElementById('touchVipUnlockBtn');
+            const genderLabel = selectedBodyGender === 'female' ? '👩 Kadın' : '👨 Erkek';
+
+            // 1. Cinsel / Hassas Bölge VIP Kontrolü
+            if (zone.vip && !isVipUnlocked) {
+                titleEl.innerText = `🔒 ${zone.name} (${genderLabel})`;
+                descEl.innerText = "Cinsel ve hassas bölgelere dokunuş görevleri VIP üyelerine özeldir. Kilidi açarak tüm yasak bölgeleri keşfedin!";
+                unlockBtn.classList.remove('hidden');
+                showToast("👑 Bu hassas bölge VIP üyelerine özeldir!");
+                return;
+            }
+
+            // 2. Ücretsiz Kullanıcılar İçin Günlük 3 Dokunuş Sınırı
+            if (!isVipUnlocked) {
+                const usedTouches = getDailyTouchCount();
+                if (usedTouches >= MAX_DAILY_FREE_TOUCHES) {
+                    titleEl.innerText = "⏳ Günlük 3 Dokunuş Hakkı Doldu";
+                    descEl.innerText = "Ücretsiz günlük 3 tensel temas hakkınızı kullandınız. VIP kilidini açarak sınırsız dokunuş ve özel bölgelere erişin!";
+                    unlockBtn.classList.remove('hidden');
+                    showToast("Günlük 3 dokunuş sınırına ulaştınız!");
+                    openVipModal();
+                    return;
+                }
+                saveDailyTouchCount(usedTouches + 1);
+                updateTouchLimitUI();
+            }
+
+            unlockBtn.classList.add('hidden');
+            const taskText = selectedBodyGender === 'female' ? zone.femaleTask : zone.maleTask;
+            titleEl.innerText = `🔥 ${zone.name} (${genderLabel})`;
+            descEl.innerText = taskText;
+
+            // Partner bağlıysa karşı tarafa canlı bildirim ve sohbet kaydı gönder
+            publishRoomEvent({
+                type: 'BODY_TOUCH',
+                gender: selectedBodyGender,
+                zoneKey: zoneKey
+            });
+            appendChatSystemMessage(`👆 Sen (${genderLabel}): ${zone.name} bölgesini seçtin!`);
+        }
+
+        function applyRemoteBodyTouch(gender, zoneKey) {
+            const zone = BODY_ZONES[zoneKey];
+            if (!zone) return;
+            if (activeSocialTab !== 'naughty') {
+                switchSocialTab('naughty');
+            }
+            selectBodyGender(gender);
+            const titleEl = document.getElementById('touchZoneTitle');
+            const descEl = document.getElementById('touchZoneDesc');
+            const genderLabel = gender === 'female' ? '👩 Kadın' : '👨 Erkek';
+            const taskText = gender === 'female' ? zone.femaleTask : zone.maleTask;
+
+            titleEl.innerText = `💞 Partner Seçti: ${zone.name} (${genderLabel})`;
+            descEl.innerText = taskText;
+            appendChatSystemMessage(`💞 Partnerin (${genderLabel}) ${zone.name} bölgesine dokundu!`);
+            showToast(`🔥 Partnerin "${zone.name}" bölgesini seçti!`);
+        }
+
         function toggleChatPanel() {
             const body = document.getElementById('chatBody');
-            const icon = document.getElementById('chatToggleIcon');
-            const badge = document.getElementById('chatUnreadBadge');
+            const btn = document.getElementById('chatToggleBtn');
             isChatOpen = !isChatOpen;
             if (isChatOpen) {
                 body.classList.remove('hidden');
-                icon.innerText = "▼";
-                if (badge) badge.classList.add('hidden');
+                if (btn) btn.innerText = "Küçült";
             } else {
                 body.classList.add('hidden');
-                icon.innerText = "▲";
+                if (btn) btn.innerText = "Sohbeti Aç";
             }
         }
 
         function appendChatSystemMessage(text) {
             const box = document.getElementById('chatMessages');
             if (!box) return;
-            if (box.children.length === 1 && box.children[0].classList.contains('text-gray-500')) {
+            if (box.children.length === 1 && box.children[0].classList.contains('text-center')) {
                 box.innerHTML = '';
             }
             const div = document.createElement('div');
@@ -1196,11 +1472,14 @@
 
         function appendChatMessage(text, isMine) {
             const box = document.getElementById('chatMessages');
-            const badge = document.getElementById('chatUnreadBadge');
             if (!box) return;
 
-            if (box.children.length === 1 && box.children[0].classList.contains('text-gray-500')) {
+            if (box.children.length === 1 && box.children[0].classList.contains('text-center')) {
                 box.innerHTML = '';
+            }
+
+            if (!isChatOpen) {
+                toggleChatPanel();
             }
 
             const wrapper = document.createElement('div');
@@ -1215,22 +1494,18 @@
             wrapper.appendChild(bubble);
             box.appendChild(wrapper);
             box.scrollTop = box.scrollHeight;
-
-            if (!isMine && !isChatOpen && badge) {
-                badge.classList.remove('hidden');
-            }
         }
 
         function sendChatText(rawText) {
             const clean = rawText.trim();
             if (!clean) return;
 
-            if (!conn || !conn.open) {
-                showToast("Mesaj göndermek için önce partnerinizle odaya bağlanmalısınız.");
+            if (!mqttClient || !mqttClient.connected) {
+                showToast("Sunucuya bağlanılıyor, lütfen 1 saniye bekleyin...");
                 return;
             }
 
-            conn.send({ type: 'CHAT', text: clean });
+            publishRoomEvent({ type: 'CHAT', text: clean });
             appendChatMessage(clean, true);
         }
 
@@ -1405,9 +1680,7 @@
                 incrementDailyRollCount();
             }
 
-            if (conn && conn.open) {
-                conn.send({ type: 'ROLL', index: targetIndex });
-            }
+            publishRoomEvent({ type: 'ROLL', index: targetIndex });
 
             animateDiceResult(targetIndex);
         }
