@@ -742,6 +742,110 @@
         let secretTapCount = 0;
         let secretTapTimer = null;
 
+        // Günlük Tarih Anahtarı (YYYY-MM-DD)
+        function getTodayKey() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        // Çok Katmanlı Günlük Hak Okuma (localStorage + Cookie + window.name)
+        function getDailyRollCount() {
+            const today = getTodayKey();
+            let lsCount = 0;
+            let cookieCount = 0;
+            let winCount = 0;
+
+            try {
+                const raw = localStorage.getItem('tutku_daily_rolls');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed.date === today) lsCount = Number(parsed.count) || 0;
+                }
+            } catch (e) {}
+
+            try {
+                const match = document.cookie.match(/(?:^|;\s*)tutku_rolls=([^;]*)/);
+                if (match) {
+                    const parsed = JSON.parse(decodeURIComponent(match[1]));
+                    if (parsed.date === today) cookieCount = Number(parsed.count) || 0;
+                }
+            } catch (e) {}
+
+            try {
+                if (window.name && window.name.startsWith('TZ_STATE:')) {
+                    const parsed = JSON.parse(window.name.slice(9));
+                    if (parsed.date === today) winCount = Number(parsed.count) || 0;
+                }
+            } catch (e) {}
+
+            const maxUsed = Math.max(lsCount, cookieCount, winCount);
+            saveDailyRollCount(maxUsed);
+            return maxUsed;
+        }
+
+        function saveDailyRollCount(count) {
+            const today = getTodayKey();
+            const payload = JSON.stringify({ date: today, count: count });
+            try { localStorage.setItem('tutku_daily_rolls', payload); } catch (e) {}
+            try { document.cookie = `tutku_rolls=${encodeURIComponent(payload)}; max-age=86400; path=/; SameSite=Lax`; } catch (e) {}
+            try { window.name = 'TZ_STATE:' + payload; } catch (e) {}
+        }
+
+        function incrementDailyRollCount() {
+            const current = getDailyRollCount();
+            saveDailyRollCount(current + 1);
+            updateDailyRollUI();
+        }
+
+        // Günlük Hak Arayüzünü Güncelle
+        function updateDailyRollUI() {
+            const badge = document.getElementById('rollsLeftBadge');
+            const rollBtn = document.getElementById('rollButton');
+            const retryBtn = document.getElementById('freeRetryBtn');
+
+            if (isVipUnlocked) {
+                if (badge) badge.innerText = "👑 VIP Sınırsız Hak";
+                if (rollBtn && !isRolling) rollBtn.innerText = "🎲 ZARI AT (Sınırsız VIP)";
+                if (retryBtn) retryBtn.innerText = "🔄 Tekrar Zar At";
+                return;
+            }
+
+            const used = getDailyRollCount();
+            const remaining = Math.max(0, MAX_DAILY_FREE_ROLLS - used);
+            if (badge) badge.innerText = `Kalan Hak: ${remaining}/${MAX_DAILY_FREE_ROLLS}`;
+            if (rollBtn && !isRolling) {
+                rollBtn.innerText = remaining > 0 ? `🎲 ZARI AT (${remaining} Hak)` : "👑 VIP Kilidi Aç (Hak Doldu)";
+            }
+            if (retryBtn) {
+                retryBtn.innerText = remaining > 0 ? `🔄 Ücretsiz Tekrar Dene (${remaining} Hak)` : "👑 Günlük Hak Doldu";
+            }
+        }
+
+        // Gizli Test Sıfırlama (Kuatama Games yazısına 5 kez hızlı dokunuş)
+        function handleSecretResetTap() {
+            secretTapCount++;
+            clearTimeout(secretTapTimer);
+            secretTapTimer = setTimeout(() => { secretTapCount = 0; }, 1500);
+            if (secretTapCount >= 5) {
+                secretTapCount = 0;
+                saveDailyRollCount(0);
+                updateDailyRollUI();
+                showToast("🔄 Test Modu: Günlük 3 zar hakkınız sıfırlandı!");
+            }
+        }
+
+        // SHA-256 Şifreleme Yardımcısı
+        async function computeSha256(text) {
+            try {
+                const msgBuffer = new TextEncoder().encode(text);
+                const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+                const hashArray = Array.from(new Uint8Array(hashBuffer));
+                return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+            } catch (e) {
+                return "";
+            }
+        }
+
         // Canlı Çift Aktiflik Göstergesi Güncelleyici (Sen & Partnerin)
         function updatePresenceIndicators(isMeOnline, isPartnerOnline, partnerStatusText) {
             const myDot = document.getElementById('myPresenceDot');
