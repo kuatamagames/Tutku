@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tutku Zarı - Çiftler İçin Eşleşmeli Zar Oyunu</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         body {
@@ -102,49 +102,20 @@
         }
 
         .glass-panel {
-            background: rgba(28, 18, 36, 0.82);
+            background: rgba(28, 18, 36, 0.85);
             backdrop-filter: blur(14px);
             border: 1px solid rgba(255, 255, 255, 0.08);
         }
+
+        /* Özel İnce Kaydırma Çubuğu */
+        .chat-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .chat-scroll::-webkit-scrollbar-thumb {
+            background: rgba(244, 63, 94, 0.4);
+            border-radius: 9999px;
+        }
     </style>
-<style>
-/* Styles for the starter page. They only apply to its own classes. */
-.hello-page {
-  margin: 0;
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  background: #f5f2ed;
-  color: #1b1817;
-}
-
-.hello-card {
-  max-width: 28rem;
-  margin: 1.5rem;
-  padding: 2rem;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
-}
-
-.hello-card h1 {
-  margin-top: 0;
-  color: #c2560c;
-}
-
-.hello-card button {
-  padding: 0.6rem 1.2rem;
-  border: 0;
-  border-radius: 8px;
-  background: #fe9615;
-  color: #1b1817;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-</style>
 </head>
 <body class="flex flex-col items-center justify-center p-4">
 
@@ -226,17 +197,14 @@
     </div>
 
     <!-- ANA OYUN EKRANI (MAIN APP) -->
-    <div id="mainApp" class="hidden w-full max-w-md glass-panel rounded-3xl p-6 shadow-2xl transition-all duration-500">
+    <div id="mainApp" class="hidden w-full max-w-md glass-panel rounded-3xl p-5 shadow-2xl transition-all duration-500">
         <!-- Üst Başlık & VIP Durumu -->
-        <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center justify-between mb-3">
             <div>
                 <h1 class="text-2xl font-extrabold bg-gradient-to-r from-rose-400 to-amber-300 bg-clip-text text-transparent">
                     Tutku Zarı
                 </h1>
-                <div class="flex items-center gap-2 mt-1">
-                    <span id="statusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                    <span id="statusText" class="text-xs text-gray-300 font-medium">Tek Cihaz Modu</span>
-                    <span class="text-gray-600">•</span>
+                <div class="flex items-center gap-2 mt-0.5">
                     <span id="rollsLeftBadge" class="text-[11px] font-bold text-rose-300">Kalan Hak: 3/3</span>
                 </div>
             </div>
@@ -246,17 +214,37 @@
             </button>
         </div>
 
+        <!-- CANLI ÇİFT AKTİFLİK BELİRTECİ (İKİ TARAFIN DURUMU) -->
+        <div class="grid grid-cols-2 gap-2 mb-3.5 bg-black/40 p-2.5 rounded-2xl border border-white/10">
+            <!-- Sen (1. Oyuncu) -->
+            <div class="flex items-center gap-2 bg-white/5 px-3 py-2 rounded-xl border border-white/5">
+                <span id="myPresenceDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+                <div class="min-w-0">
+                    <div class="text-[11px] font-bold text-white truncate">Sen</div>
+                    <div id="myPresenceText" class="text-[10px] text-amber-300 truncate">Bağlanıyor...</div>
+                </div>
+            </div>
+            <!-- Partner (2. Oyuncu) -->
+            <div class="flex items-center gap-2 bg-white/5 px-3 py-2 rounded-xl border border-white/5">
+                <span id="partnerPresenceDot" class="w-2.5 h-2.5 rounded-full bg-gray-500 shrink-0"></span>
+                <div class="min-w-0">
+                    <div class="text-[11px] font-bold text-white truncate">Partnerin</div>
+                    <div id="partnerPresenceText" class="text-[10px] text-gray-400 truncate">Bekleniyor...</div>
+                </div>
+            </div>
+        </div>
+
         <!-- Uzaktan Eşleşme Paneli -->
-        <div id="connectionPanel" class="bg-black/35 rounded-2xl p-3.5 mb-5 border border-white/10">
+        <div id="connectionPanel" class="bg-black/35 rounded-2xl p-3.5 mb-4 border border-white/10">
             <div class="flex items-center justify-between mb-2">
-                <span class="text-[11px] text-gray-400 font-medium">Oda Kodun:</span>
+                <span class="text-[11px] text-gray-400 font-medium">Senin Oda Kodun:</span>
                 <button type="button" onclick="copyRoomCode()" id="myPeerId" class="text-xs font-mono font-bold tracking-wider px-2.5 py-1 rounded-lg bg-white/10 text-amber-300 hover:bg-white/20 transition cursor-pointer">
                     Hazırlanıyor...
                 </button>
             </div>
             <div class="flex gap-2 mb-2.5">
-                <input type="text" id="partnerCodeInput" placeholder="Partnerin Kodunu Gir (Örn: ZAR-X9A2)" class="flex-1 bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-rose-500 uppercase">
-                <button type="button" onclick="connectPartner()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white transition cursor-pointer">
+                <input type="text" id="partnerCodeInput" placeholder="Partnerin Kodunu Gir (ZAR-...)" class="flex-1 bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-rose-500 uppercase">
+                <button id="connectBtn" type="button" onclick="connectPartner()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white transition cursor-pointer">
                     Bağlan
                 </button>
             </div>
@@ -271,7 +259,7 @@
         </div>
 
         <!-- ZAR SONUÇ KARTI -->
-        <div id="diceCard" class="relative overflow-hidden bg-gradient-to-b from-[#23152e] to-[#160d1e] border-2 border-rose-500/40 rounded-3xl p-5 min-h-[310px] flex flex-col items-center justify-between text-center transition-all duration-300">
+        <div id="diceCard" class="relative overflow-hidden bg-gradient-to-b from-[#23152e] to-[#160d1e] border-2 border-rose-500/40 rounded-3xl p-5 min-h-[290px] flex flex-col items-center justify-between text-center transition-all duration-300">
             <!-- Uçuşan Kalp ve Alev Emojileri Katmanı -->
             <div id="particleLayer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
 
@@ -288,7 +276,6 @@
             <!-- Tavşan Kovalamaca Animasyon Sahnesi (Zar Dönerken Görünür) -->
             <div id="chaseStage" class="hidden w-full h-36 flex items-center justify-center relative overflow-hidden my-2 z-10">
                 <div class="bunny-chase-track flex items-center gap-5">
-                    <!-- Önde Kaçan Pembe Kız Tavşan -->
                     <div class="bunny-hop-female flex flex-col items-center">
                         <span class="text-xs mb-0.5">💕</span>
                         <svg class="w-16 h-16 drop-shadow-lg" viewBox="0 0 80 80" fill="none">
@@ -300,7 +287,6 @@
                             <path d="M42 53 Q46 56 49 53" stroke="#881337" stroke-width="2" stroke-linecap="round"/>
                         </svg>
                     </div>
-                    <!-- Arkada Kovalayan Altın Erkek Tavşan -->
                     <div class="bunny-hop-male flex flex-col items-center">
                         <span class="text-xs mb-0.5">🔥</span>
                         <svg class="w-16 h-16 drop-shadow-lg" viewBox="0 0 80 80" fill="none">
@@ -352,14 +338,51 @@
         </div>
 
         <!-- ZARI AT BUTONU -->
-        <button id="rollButton" type="button" onclick="rollDice()" class="w-full mt-5 py-4 rounded-2xl font-extrabold text-base tracking-wider bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white shadow-xl shadow-rose-600/30 active:scale-[0.98] transition cursor-pointer">
+        <button id="rollButton" type="button" onclick="rollDice()" class="w-full mt-4 py-4 rounded-2xl font-extrabold text-base tracking-wider bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white shadow-xl shadow-rose-600/30 active:scale-[0.98] transition cursor-pointer">
             🎲 ZARI AT (3 Hak)
         </button>
 
+        <!-- CANLI PARTNER SOHBET PANELİ -->
+        <div class="mt-4 bg-black/40 rounded-2xl border border-white/10 overflow-hidden">
+            <button type="button" onclick="toggleChatPanel()" class="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-gray-200 hover:bg-white/5 transition cursor-pointer">
+                <div class="flex items-center gap-2">
+                    <span>💬</span>
+                    <span>Partnerle Anlık Sohbet</span>
+                    <span id="chatUnreadBadge" class="hidden px-1.5 py-0.5 text-[10px] rounded-full bg-rose-600 text-white font-extrabold animate-bounce">Yeni</span>
+                </div>
+                <span id="chatToggleIcon" class="text-gray-400 text-xs">▼</span>
+            </button>
+
+            <div id="chatBody" class="px-3 pb-3 pt-1 border-t border-white/5">
+                <!-- Mesaj Geçmişi -->
+                <div id="chatMessages" class="chat-scroll h-28 overflow-y-auto space-y-1.5 mb-2 pr-1 flex flex-col justify-end">
+                    <div class="text-[11px] text-gray-500 text-center my-auto">
+                        Eşleştiğinizde mesajlarınız anlık ve gizli olarak burada görünür.
+                    </div>
+                </div>
+
+                <!-- Tek Tıkla Hızlı Tepkiler -->
+                <div class="flex gap-1.5 overflow-x-auto pb-2 mb-1.5 no-scrollbar">
+                    <button type="button" onclick="sendQuickChat('🔥 Buna bayıldım!')" class="shrink-0 px-2.5 py-1 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-[10px] text-rose-200 cursor-pointer">🔥 Buna bayıldım!</button>
+                    <button type="button" onclick="sendQuickChat('😈 Sıra sende, at zarı!')" class="shrink-0 px-2.5 py-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-[10px] text-amber-200 cursor-pointer">😈 Sıra sende!</button>
+                    <button type="button" onclick="sendQuickChat('🙈 Bunu pas geçelim mi?')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-[10px] text-gray-200 cursor-pointer">🙈 Pas geçelim</button>
+                    <button type="button" onclick="sendQuickChat('❤️ Hazırım!')" class="shrink-0 px-2.5 py-1 rounded-full bg-pink-500/15 hover:bg-pink-500/25 border border-pink-500/30 text-[10px] text-pink-200 cursor-pointer">❤️ Hazırım!</button>
+                </div>
+
+                <!-- Mesaj Yazma Kutusu -->
+                <form onsubmit="handleChatSubmit(event)" class="flex gap-1.5">
+                    <input type="text" id="chatInput" maxlength="160" placeholder="Partnerine fısılda..." class="flex-1 bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-rose-500">
+                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white transition cursor-pointer">
+                        Gönder
+                    </button>
+                </form>
+            </div>
+        </div>
+
         <!-- Alt Telif Bilgisi -->
-        <div class="mt-5 pt-3 border-t border-white/10 text-center">
+        <div class="mt-4 pt-3 border-t border-white/10 text-center">
             <p class="text-[11px] text-gray-400">
-                Tüm hakları saklıdır • <span class="text-rose-300 font-semibold">Kuatama Games</span>
+                Tüm hakları saklıdır • <span onclick="handleSecretResetTap()" class="text-rose-300 font-semibold cursor-pointer">Kuatama Games</span>
             </p>
         </div>
     </div>
@@ -414,7 +437,7 @@
 
     <script>
         // Sabit Web Yayın Adresi
-        const PUBLIC_APP_URL = "https://tutkuzari.netlify.app";
+        const PUBLIC_APP_URL = "https://kuatamagames.github.io/Tutku/";
         const MAX_DAILY_FREE_ROLLS = 3;
 
         // 25 Pozisyon Verisi (8 Ücretsiz + 17 VIP Kilitli)
@@ -713,123 +736,40 @@
         let conn = null;
         let recentHistory = [];
         let particleInterval = null;
+        let heartbeatTimer = null;
+        let lastPartnerPong = 0;
+        let isChatOpen = true;
+        let secretTapCount = 0;
+        let secretTapTimer = null;
 
-        // SHA-256 Özet Hesaplayıcı
-        async function computeSha256(message) {
-            try {
-                const msgBuffer = new TextEncoder().encode(message);
-                const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
-                const hashArray = Array.from(new Uint8Array(hashBuffer));
-                return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-            } catch (e) {
-                return "";
-            }
-        }
+        // Canlı Çift Aktiflik Göstergesi Güncelleyici (Sen & Partnerin)
+        function updatePresenceIndicators(isMeOnline, isPartnerOnline, partnerStatusText) {
+            const myDot = document.getElementById('myPresenceDot');
+            const myText = document.getElementById('myPresenceText');
+            const partnerDot = document.getElementById('partnerPresenceDot');
+            const partnerText = document.getElementById('partnerPresenceText');
 
-        // Günlük Ücretsiz Atış Sayacı Yardımcıları (Çok Katmanlı Kalıcı Hafıza Koruması)
-        function getTodayKey() {
-            const d = new Date();
-            return `tutku_rolls_${d.getFullYear()}_${d.getMonth() + 1}_${d.getDate()}`;
-        }
-
-        function readCookieRollCount(key) {
-            try {
-                const match = document.cookie.match(new RegExp('(^| )' + key + '=([^;]+)'));
-                return match ? parseInt(match[2], 10) || 0 : 0;
-            } catch (e) {
-                return 0;
-            }
-        }
-
-        function readWindowNameRollCount(key) {
-            try {
-                if (window.name && window.name.startsWith('TZ_STATE:')) {
-                    const parsed = JSON.parse(window.name.replace('TZ_STATE:', ''));
-                    return parseInt(parsed[key] || '0', 10) || 0;
-                }
-            } catch (e) {}
-            return 0;
-        }
-
-        function persistRollCountEverywhere(key, count) {
-            const val = String(count);
-            try {
-                localStorage.setItem(key, val);
-                localStorage.setItem('tutku_last_active_day', key);
-            } catch (e) {}
-
-            try {
-                const expires = new Date(Date.now() + 86400 * 1000 * 2).toUTCString();
-                document.cookie = `${key}=${val}; expires=${expires}; path=/; SameSite=Lax`;
-            } catch (e) {}
-
-            try {
-                const stateObj = {};
-                stateObj[key] = count;
-                window.name = 'TZ_STATE:' + JSON.stringify(stateObj);
-            } catch (e) {}
-        }
-
-        function getDailyRollCount() {
-            const key = getTodayKey();
-            let lsCount = 0;
-            try {
-                lsCount = parseInt(localStorage.getItem(key) || '0', 10) || 0;
-            } catch (e) {}
-
-            const cookieCount = readCookieRollCount(key);
-            const winNameCount = readWindowNameRollCount(key);
-
-            // Tüm depolama katmanlarındaki en yüksek kullanım sayısını esas al
-            const syncedCount = Math.max(lsCount, cookieCount, winNameCount);
-            if (syncedCount > 0) {
-                persistRollCountEverywhere(key, syncedCount);
-            }
-            return syncedCount;
-        }
-
-        function incrementDailyRollCount() {
-            const key = getTodayKey();
-            const current = getDailyRollCount();
-            persistRollCountEverywhere(key, current + 1);
-            updateDailyRollUI();
-        }
-
-        function updateDailyRollUI() {
-            const badge = document.getElementById('rollsLeftBadge');
-            const rollBtn = document.getElementById('rollButton');
-            const retryBtn = document.getElementById('freeRetryBtn');
-
-            if (isVipUnlocked) {
-                if (badge) {
-                    badge.innerText = "Sınırsız VIP Hak";
-                    badge.className = "text-[11px] font-bold text-amber-300";
-                }
-                if (rollBtn && !isRolling) {
-                    rollBtn.innerText = "🎲 ZARI AT (VIP Sınırsız)";
-                }
-                if (retryBtn) {
-                    retryBtn.innerText = "🔄 Tekrar Zar At";
-                }
-                return;
-            }
-
-            const used = getDailyRollCount();
-            const left = Math.max(0, MAX_DAILY_FREE_ROLLS - used);
-
-            if (badge) {
-                badge.innerText = `Kalan Hak: ${left}/${MAX_DAILY_FREE_ROLLS}`;
-                badge.className = left > 0 ? "text-[11px] font-bold text-rose-300" : "text-[11px] font-bold text-amber-400";
-            }
-            if (rollBtn && !isRolling) {
-                rollBtn.innerText = left > 0 ? `🎲 ZARI AT (${left} Hak)` : "👑 VIP ile Sınırsız Atış Aç";
-            }
-            if (retryBtn) {
-                if (left > 0) {
-                    retryBtn.classList.remove('hidden');
-                    retryBtn.innerText = `🔄 Ücretsiz Tekrar Dene (${left} Hak)`;
+            if (myDot && myText) {
+                if (isMeOnline) {
+                    myDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0 shadow-[0_0_8px_#34d399]";
+                    myText.className = "text-[10px] text-emerald-300 font-semibold truncate";
+                    myText.innerText = "Çevrimiçi (Hazır)";
                 } else {
-                    retryBtn.classList.add('hidden');
+                    myDot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0";
+                    myText.className = "text-[10px] text-amber-300 truncate";
+                    myText.innerText = "Bağlanıyor...";
+                }
+            }
+
+            if (partnerDot && partnerText) {
+                if (isPartnerOnline) {
+                    partnerDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0 shadow-[0_0_8px_#34d399]";
+                    partnerText.className = "text-[10px] text-emerald-300 font-semibold truncate";
+                    partnerText.innerText = partnerStatusText || "Çevrimiçi (Aktif)";
+                } else {
+                    partnerDot.className = "w-2.5 h-2.5 rounded-full bg-gray-500 shrink-0";
+                    partnerText.className = "text-[10px] text-gray-400 truncate";
+                    partnerText.innerText = partnerStatusText || "Bekleniyor...";
                 }
             }
         }
@@ -919,63 +859,186 @@
             }
             return "ZAR-" + code;
         }
+        // PeerJS Başlatma (Çoklu STUN + Otomatik Sunucu Fallback ile Kesintisiz Bağlantı)
+        let peerRetryCount = 0;
 
-        // PeerJS Başlatma ve URL Parametresiyle Otomatik Bağlantı
-        function initPeer() {
-            if (peer) return;
-            const myId = generateUniqueRoomId();
-            peer = new Peer(myId);
+        function initPeer(presetId) {
+            if (peer && !peer.destroyed) {
+                try { peer.destroy(); } catch (e) {}
+            }
+
+            const myId = presetId || generateUniqueRoomId();
+            // Oda kodunu sunucuyu beklemeden anında ekrana yaz
+            document.getElementById('myPeerId').innerText = myId;
+            updateWhatsAppHref(myId);
+            updatePresenceIndicators(false, false, "Bekleniyor...");
+
+            const iceConfig = {
+                iceServers: [
+                    { urls: 'stun:stun.l.google.com:19302' },
+                    { urls: 'stun:stun1.l.google.com:19302' },
+                    { urls: 'stun:stun2.l.google.com:19302' },
+                    { urls: 'stun:stun.cloudflare.com:3478' }
+                ]
+            };
+
+            // İlk denemede varsayılan PeerJS Cloud, zaman aşımında alternatif port/sunucu ayarı
+            const peerOptions = peerRetryCount % 2 === 0
+                ? { debug: 0, config: iceConfig }
+                : { host: '0.peerjs.com', port: 443, path: '/', secure: true, debug: 0, config: iceConfig };
+
+            let opened = false;
+            peer = new Peer(myId, peerOptions);
+
+            // 5 saniye içinde sunucu açılmazsa otomatik yeniden dene
+            const openWatchdog = setTimeout(() => {
+                if (!opened && peerRetryCount < 3) {
+                    peerRetryCount++;
+                    updatePresenceIndicators(false, false, "Sunucu yenileniyor...");
+                    initPeer(myId);
+                } else if (!opened) {
+                    updatePresenceIndicators(true, false, "Çevrimdışı / Tek Cihaz");
+                    document.getElementById('myPresenceText').innerText = "Hazır (Yerel Mod)";
+                }
+            }, 5000);
 
             peer.on('open', (id) => {
+                opened = true;
+                clearTimeout(openWatchdog);
+                peerRetryCount = 0;
                 document.getElementById('myPeerId').innerText = id;
                 updateWhatsAppHref(id);
+                updatePresenceIndicators(true, false, "Davet bekleniyor...");
+
                 const urlParams = new URLSearchParams(window.location.search);
                 const inviteRoom = urlParams.get('oda');
-                if (inviteRoom && inviteRoom !== id) {
-                    document.getElementById('partnerCodeInput').value = inviteRoom.toUpperCase();
-                    connectPartner();
+                if (inviteRoom && inviteRoom.trim().toUpperCase() !== id) {
+                    const cleanInvite = inviteRoom.trim().toUpperCase();
+                    document.getElementById('partnerCodeInput').value = cleanInvite;
+                    updatePresenceIndicators(true, false, "Odaya bağlanılıyor...");
+                    setTimeout(() => connectPartner(true), 400);
                 }
             });
 
             peer.on('connection', (connection) => {
+                if (conn && conn.open) {
+                    conn.close();
+                }
                 conn = connection;
                 setupConnectionListeners();
             });
 
-            peer.on('error', () => {
-                showToast("Bağlantı kurulamadı. Oda kodunu kontrol edip tekrar deneyin.");
+            peer.on('disconnected', () => {
+                updatePresenceIndicators(false, false, "Yeniden bağlanılıyor...");
+                try { peer.reconnect(); } catch (e) {}
+            });
+
+            peer.on('error', (err) => {
+                clearTimeout(openWatchdog);
+                if (err.type === 'peer-unavailable') {
+                    updatePresenceIndicators(true, false, "Oda aktif değil / kapalı");
+                    showToast("Partnerin odası şu an açık değil. Partnerin oyunu açıp oda kodunu paylaşmasını bekleyin.");
+                } else if (err.type === 'unavailable-id') {
+                    // Çakışma olursa yeni ID üret
+                    initPeer(generateUniqueRoomId());
+                } else if (peerRetryCount < 3) {
+                    peerRetryCount++;
+                    setTimeout(() => initPeer(myId), 1200);
+                } else {
+                    updatePresenceIndicators(true, false, "Bağlantı beklemede");
+                    showToast("Sunucu yoğun, ancak tek cihazda oynamaya devam edebilirsiniz.");
+                }
             });
         }
 
-        function connectPartner() {
+        function connectPartner(isAuto = false) {
             const targetId = document.getElementById('partnerCodeInput').value.trim().toUpperCase();
             if (!targetId) {
-                showToast("Lütfen partnerinizin oda kodunu girin.");
+                if (!isAuto) showToast("Lütfen partnerinizin oda kodunu girin.");
                 return;
             }
-            if (!peer) {
-                showToast("Bağlantı servisi hazırlanıyor, birkaç saniye bekleyin.");
+            if (!peer || peer.disconnected) {
+                showToast("Sunucu bağlantısı hazırlanıyor, lütfen 2 saniye bekleyin.");
                 return;
             }
-            conn = peer.connect(targetId);
+            if (targetId === peer.id) {
+                showToast("Kendi oda kodunuza bağlanamazsınız; kodu partnerinize gönderin.");
+                return;
+            }
+
+            updatePresenceIndicators(true, false, "Bağlanıyor...");
+            const connectBtn = document.getElementById('connectBtn');
+            if (connectBtn) connectBtn.innerText = "...";
+
+            if (conn) {
+                try { conn.close(); } catch (e) {}
+            }
+
+            conn = peer.connect(targetId, { reliable: true });
             setupConnectionListeners();
+
+            // 8 saniye içinde kanal açılmazsa kullanıcıyı bilgilendir
+            setTimeout(() => {
+                if (connectBtn) connectBtn.innerText = "Bağlan";
+                if (!conn || !conn.open) {
+                    updatePresenceIndicators(true, false, "Bağlantı zaman aşımı");
+                }
+            }, 8000);
+        }
+
+        function startHeartbeat() {
+            stopHeartbeat();
+            lastPartnerPong = Date.now();
+            heartbeatTimer = setInterval(() => {
+                if (conn && conn.open) {
+                    conn.send({ type: 'PING', ts: Date.now() });
+                    if (Date.now() - lastPartnerPong > 12000) {
+                        updatePresenceIndicators(true, false, "Bağlantı zayıf / koptu");
+                    }
+                }
+            }, 4000);
+        }
+
+        function stopHeartbeat() {
+            if (heartbeatTimer) {
+                clearInterval(heartbeatTimer);
+                heartbeatTimer = null;
+            }
         }
 
         function setupConnectionListeners() {
             if (!conn) return;
+
             conn.on('open', () => {
-                document.getElementById('statusDot').className = "w-2 h-2 rounded-full bg-emerald-400";
-                document.getElementById('statusText').innerText = "Partner İle Eşleşildi (Canlı)";
+                const connectBtn = document.getElementById('connectBtn');
+                if (connectBtn) connectBtn.innerText = "Bağlan";
+
+                updatePresenceIndicators(true, true, "Çevrimiçi (Aktif)");
                 document.getElementById('connectionPanel').classList.add('hidden');
-                showToast("💞 Partnerinizle eşleştiniz! Zarlar artık ortak atılacak.");
+                showToast("💞 Partnerinizle eşleştiniz! İkiniz de çevrimiçisiniz.");
+                appendChatSystemMessage("💞 Partner odaya katıldı! Artık zarlar ortak atılır ve sohbet edebilirsiniz.");
+
+                startHeartbeat();
+                conn.send({ type: 'HELLO' });
                 if (isVipUnlocked) {
                     conn.send({ type: 'VIP_SYNC' });
                 }
             });
 
             conn.on('data', (data) => {
-                if (data.type === 'ROLL') {
+                if (!data || !data.type) return;
+
+                if (data.type === 'PING') {
+                    lastPartnerPong = Date.now();
+                    updatePresenceIndicators(true, true, "Çevrimiçi (Aktif)");
+                    if (conn && conn.open) conn.send({ type: 'PONG' });
+                } else if (data.type === 'PONG' || data.type === 'HELLO') {
+                    lastPartnerPong = Date.now();
+                    updatePresenceIndicators(true, true, "Çevrimiçi (Aktif)");
+                } else if (data.type === 'ROLL') {
                     animateDiceResult(data.index);
+                } else if (data.type === 'CHAT') {
+                    appendChatMessage(data.text, false);
                 } else if (data.type === 'VIP_SYNC') {
                     isVipUnlocked = true;
                     localStorage.setItem('tutku_vip_unlocked', 'true');
@@ -985,11 +1048,98 @@
             });
 
             conn.on('close', () => {
-                document.getElementById('statusDot').className = "w-2 h-2 rounded-full bg-amber-400 animate-pulse";
-                document.getElementById('statusText').innerText = "Bağlantı Kesildi";
+                stopHeartbeat();
+                updatePresenceIndicators(true, false, "Ayrıldı / Çevrimdışı");
                 document.getElementById('connectionPanel').classList.remove('hidden');
+                appendChatSystemMessage("⚠️ Partnerin bağlantısı kesildi.");
                 conn = null;
             });
+
+            conn.on('error', () => {
+                stopHeartbeat();
+                updatePresenceIndicators(true, false, "Bağlantı hatası");
+            });
+        }
+
+        // --- ANLIK SOHBET (CHAT) FONKSİYONLARI ---
+        function toggleChatPanel() {
+            const body = document.getElementById('chatBody');
+            const icon = document.getElementById('chatToggleIcon');
+            const badge = document.getElementById('chatUnreadBadge');
+            isChatOpen = !isChatOpen;
+            if (isChatOpen) {
+                body.classList.remove('hidden');
+                icon.innerText = "▼";
+                if (badge) badge.classList.add('hidden');
+            } else {
+                body.classList.add('hidden');
+                icon.innerText = "▲";
+            }
+        }
+
+        function appendChatSystemMessage(text) {
+            const box = document.getElementById('chatMessages');
+            if (!box) return;
+            if (box.children.length === 1 && box.children[0].classList.contains('text-gray-500')) {
+                box.innerHTML = '';
+            }
+            const div = document.createElement('div');
+            div.className = "text-[10px] text-amber-300/90 text-center py-0.5";
+            div.innerText = text;
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function appendChatMessage(text, isMine) {
+            const box = document.getElementById('chatMessages');
+            const badge = document.getElementById('chatUnreadBadge');
+            if (!box) return;
+
+            if (box.children.length === 1 && box.children[0].classList.contains('text-gray-500')) {
+                box.innerHTML = '';
+            }
+
+            const wrapper = document.createElement('div');
+            wrapper.className = isMine ? "flex justify-end" : "flex justify-start";
+
+            const bubble = document.createElement('div');
+            bubble.className = isMine
+                ? "max-w-[82%] px-3 py-1.5 rounded-2xl rounded-br-sm bg-rose-600 text-white text-xs shadow"
+                : "max-w-[82%] px-3 py-1.5 rounded-2xl rounded-bl-sm bg-white/15 text-gray-100 text-xs border border-white/10";
+            bubble.innerText = text;
+
+            wrapper.appendChild(bubble);
+            box.appendChild(wrapper);
+            box.scrollTop = box.scrollHeight;
+
+            if (!isMine && !isChatOpen && badge) {
+                badge.classList.remove('hidden');
+            }
+        }
+
+        function sendChatText(rawText) {
+            const clean = rawText.trim();
+            if (!clean) return;
+
+            if (!conn || !conn.open) {
+                showToast("Mesaj göndermek için önce partnerinizle odaya bağlanmalısınız.");
+                return;
+            }
+
+            conn.send({ type: 'CHAT', text: clean });
+            appendChatMessage(clean, true);
+        }
+
+        function handleChatSubmit(e) {
+            e.preventDefault();
+            const input = document.getElementById('chatInput');
+            if (!input) return;
+            sendChatText(input.value);
+            input.value = '';
+        }
+
+        function sendQuickChat(text) {
+            sendChatText(text);
         }
 
         function copyRoomCode() {
@@ -1045,7 +1195,6 @@
             const linkEl = document.getElementById('whatsappShareLink');
             if (linkEl) linkEl.href = waUrl;
 
-            // Önizleme iframe içindeyse yedek olarak davet mesajını da panoya al
             const isSandboxed = window.self !== window.top;
             if (isSandboxed) {
                 safeCopyText(buildInviteText(code), "📲 Davet mesajı kopyalandı! Önizleme dış bağlantıyı kısıtlarsa WhatsApp'a yapıştırın.");
@@ -1143,13 +1292,10 @@
             } else {
                 const rollNumber = getDailyRollCount() + 1;
                 if (rollNumber === 1) {
-                    // 1. atış her zaman kilitsiz ücretsiz pozisyon
                     targetIndex = pickNonRepeatingIndex(freeIndices);
                 } else if (rollNumber === 2) {
-                    // 2. atış her zaman kilitli VIP pozisyon
                     targetIndex = pickNonRepeatingIndex(vipIndices);
                 } else {
-                    // 3. atış tekrar kilitsiz ücretsiz pozisyon
                     targetIndex = pickNonRepeatingIndex(freeIndices);
                 }
                 incrementDailyRollCount();
@@ -1178,7 +1324,6 @@
             diceCard.classList.remove('reveal-card');
             diceCard.classList.add('rolling-card');
 
-            // Kart içindeki mevcut içeriği gizleyip tavşan kovalamaca sahnesini ve emojileri başlat
             poseSvgContainer.classList.add('hidden');
             chaseStage.classList.remove('hidden');
             durationBadge.classList.add('hidden');
@@ -1262,21 +1407,6 @@
             }
         });
     </script>
-<script>
-// Script for the starter page. It does nothing if the button isn't there.
-const button = document.getElementById('greet');
-const message = document.getElementById('message');
-let clicks = 0;
-
-if (button && message) {
-  button.addEventListener('click', () => {
-    clicks += 1;
-    message.textContent = `Hello! You clicked ${clicks} time${clicks === 1 ? '' : 's'}.`;
-    console.log('Button clicked', clicks);
-  });
-}
-
-</script>
 </body>
 </html>
 
